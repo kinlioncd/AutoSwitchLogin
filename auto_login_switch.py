@@ -7,6 +7,8 @@ import time
 import tkinter as tk
 
 GA_PARENT = 1
+GCL_HICON = -14
+GCL_HICONSM = -34
 SC_CLOSE = 0xF060
 MF_BYCOMMAND = 0x0000
 MF_GRAYED = 0x0001
@@ -24,6 +26,8 @@ user32.GetMenuState.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint]
 user32.GetMenuState.restype = ctypes.c_uint
 user32.EnableMenuItem.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint]
 user32.EnableMenuItem.restype = ctypes.c_int
+user32.GetClassLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+user32.GetClassLongPtrW.restype = ctypes.c_void_p
 kernel32.ProcessIdToSessionId.argtypes = [ctypes.c_uint, ctypes.POINTER(ctypes.c_uint)]
 kernel32.ProcessIdToSessionId.restype = ctypes.c_int
 kernel32.WTSGetActiveConsoleSessionId.restype = ctypes.c_uint
@@ -36,6 +40,13 @@ def console_is_mine():
         return True
     console = kernel32.WTSGetActiveConsoleSessionId()
     return console == NO_CONSOLE or console == session.value
+
+
+def icon_path():
+    """exe 里图标被打包进临时目录（sys._MEIPASS），源码运行时用同目录的 clock.ico。"""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(base, "clock.ico")
+    return path if os.path.exists(path) else None
 
 
 def report(msg):
@@ -74,6 +85,10 @@ class App:
             pad = (12, 6) if i == 0 else ((6, 12) if i == len(self.PRESETS) - 1 else 6)
             btn.grid(row=3, column=i, sticky="ew", padx=pad, pady=(0, 12))
             self.quick.append(btn)
+
+        ico = icon_path()
+        if ico:
+            self.root.iconbitmap(default=ico)
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -140,6 +155,9 @@ class App:
         self.root.update()
         hwnd = self.hwnd()
         assert hwnd, "拿不到窗口句柄"
+        assert icon_path(), "找不到 clock.ico（打包要带 --add-data clock.ico）"
+        assert user32.GetClassLongPtrW(hwnd, GCL_HICON) or user32.GetClassLongPtrW(hwnd, GCL_HICONSM), \
+            "窗口没设图标，任务栏还是默认图"
         self.fill(25)
         assert self.parse(self.entry.get()) == 25
         assert self.parse("abc") is None and self.parse("0") is None and self.parse("9999") is None
